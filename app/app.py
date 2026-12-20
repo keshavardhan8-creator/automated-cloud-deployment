@@ -57,7 +57,6 @@ def send_email(subject, body):
         print("EMAIL ERROR: ALERT_EMAIL is missing.", flush=True)
         return False
 
-    # Cloud email delivery using HTTPS
     if resend_key:
         try:
             print("EMAIL: Sending through Resend HTTPS API.", flush=True)
@@ -99,7 +98,6 @@ def send_email(subject, body):
             )
             return False
 
-    # Gmail SMTP fallback for local testing
     gmail = os.getenv("GMAIL_ADDRESS")
     password = os.getenv("GMAIL_APP_PASSWORD")
 
@@ -467,7 +465,6 @@ def dashboard():
 
 @app.route("/test-recovery-email", methods=["GET", "POST"])
 def test_recovery_email():
-    # This test route is protected by EMAIL_TEST_TOKEN.
     expected_token = os.getenv("EMAIL_TEST_TOKEN", "")
 
     if not expected_token:
@@ -504,8 +501,6 @@ def test_recovery_email():
     </body>
     </html>
     """
-
-
 
 
 init_db()
