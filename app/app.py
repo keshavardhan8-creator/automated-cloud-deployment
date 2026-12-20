@@ -47,8 +47,13 @@ def send_email(subject, body):
     password = os.getenv("GMAIL_APP_PASSWORD")
     recipient = os.getenv("ALERT_EMAIL")
 
+    print("EMAIL DEBUG: Starting email function.", flush=True)
+    print("EMAIL DEBUG: Gmail configured:", bool(gmail), flush=True)
+    print("EMAIL DEBUG: App password configured:", bool(password), flush=True)
+    print("EMAIL DEBUG: Recipient configured:", bool(recipient), flush=True)
+
     if not gmail or not password or not recipient:
-        print("Gmail settings are missing.")
+        print("EMAIL ERROR: Gmail settings are missing.", flush=True)
         return False
 
     message = EmailMessage()
@@ -58,16 +63,22 @@ def send_email(subject, body):
     message.set_content(body)
 
     try:
+        print("EMAIL DEBUG: Connecting to Gmail SMTP...", flush=True)
+
         with smtplib.SMTP("smtp.gmail.com", 587, timeout=20) as server:
             server.starttls()
+            print("EMAIL DEBUG: SMTP connection secured.", flush=True)
+
             server.login(gmail, password)
+            print("EMAIL DEBUG: Gmail authentication successful.", flush=True)
+
             server.send_message(message)
 
-        print("Email sent successfully:", subject)
+        print("EMAIL SUCCESS: Alert email sent.", flush=True)
         return True
 
     except Exception as error:
-        print("Email sending failed:", error)
+        print("EMAIL ERROR:", type(error).__name__, str(error), flush=True)
         return False
 
 
@@ -85,9 +96,7 @@ def check_website(url):
             (time.time() - start_time) * 1000, 2
         )
 
-        status = (
-            "Online" if response.status_code < 400 else "Offline"
-        )
+        status = "Online" if response.status_code < 400 else "Offline"
 
     except requests.RequestException:
         response_time = round(
@@ -136,11 +145,9 @@ def check_website(url):
 
 def automatic_monitoring():
     conn = get_db()
-
     websites = conn.execute(
         "SELECT url FROM websites"
     ).fetchall()
-
     conn.close()
 
     for website in websites:
@@ -168,9 +175,7 @@ def health():
 
 @app.route("/monitor", methods=["GET", "POST"])
 def monitor():
-
     if request.method == "POST":
-
         url = request.form.get("url", "").strip()
 
         if not url:
@@ -215,7 +220,6 @@ def monitor():
 
 @app.route("/history")
 def history():
-
     conn = get_db()
 
     records = conn.execute("""
@@ -257,7 +261,6 @@ def history():
 
 @app.route("/dashboard")
 def dashboard():
-
     conn = get_db()
 
     total = conn.execute(
@@ -331,12 +334,8 @@ def dashboard():
             .card h2 {{
                 font-size: 36px;
             }}
-            .green {{
-                color: #22c55e;
-            }}
-            .red {{
-                color: #ef4444;
-            }}
+            .green {{ color: #22c55e; }}
+            .red {{ color: #ef4444; }}
             table {{
                 width: 100%;
                 border-collapse: collapse;
@@ -348,25 +347,18 @@ def dashboard():
                 text-align: left;
                 overflow-wrap: anywhere;
             }}
-            th {{
-                background: #334155;
-            }}
+            th {{ background: #334155; }}
             a {{
                 color: #60a5fa;
                 margin-right: 20px;
                 text-decoration: none;
             }}
-            a:hover {{
-                text-decoration: underline;
-            }}
-            .navigation {{
-                margin-top: 25px;
-            }}
+            a:hover {{ text-decoration: underline; }}
+            .navigation {{ margin-top: 25px; }}
         </style>
     </head>
     <body>
         <h1>DevOps Website Monitoring Dashboard</h1>
-
         <div class="cards">
             <div class="card">
                 <h3>Total Websites</h3>
@@ -381,9 +373,7 @@ def dashboard():
                 <h2 class="red">{offline}</h2>
             </div>
         </div>
-
         <h2>Website Monitoring Status</h2>
-
         <table>
             <tr>
                 <th>Website</th>
@@ -392,7 +382,6 @@ def dashboard():
             </tr>
             {rows}
         </table>
-
         <div class="navigation">
             <a href="/monitor">Add Website</a>
             <a href="/history">Monitoring History</a>
@@ -406,7 +395,6 @@ def dashboard():
 init_db()
 
 scheduler = BackgroundScheduler()
-
 scheduler.add_job(
     automatic_monitoring,
     "interval",
@@ -415,7 +403,6 @@ scheduler.add_job(
     replace_existing=True,
     max_instances=1
 )
-
 scheduler.start()
 
 
@@ -425,3 +412,13 @@ if __name__ == "__main__":
         port=int(os.environ.get("PORT", 5000)),
         debug=False
     )
+
+
+    
+          
+       
+       
+     
+   
+
+   
