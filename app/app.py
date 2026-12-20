@@ -361,13 +361,12 @@ def history():
 def alerts():
     from html import escape
 
+    search_text = request.args.get("q", "").strip()
+    event_filter = request.args.get("type", "ALL").upper()
+    if event_filter not in ("ALL", "DOWN", "RECOVERED"):
+        event_filter = "ALL"
+
     conn = get_db()
-    records = conn.execute("""
-        SELECT url, alert_type, message, created_at
-        FROM alerts
-        ORDER BY id DESC
-        LIMIT 200
-    """).fetchall()
     total_alerts = conn.execute(
         "SELECT COUNT(*) FROM alerts"
     ).fetchone()[0]
@@ -377,6 +376,24 @@ def alerts():
     recovered_count = conn.execute(
         "SELECT COUNT(*) FROM alerts WHERE alert_type = 'RECOVERED'"
     ).fetchone()[0]
+
+    conditions = []
+    params = []
+    if event_filter in ("DOWN", "RECOVERED"):
+        conditions.append("alert_type = ?")
+        params.append(event_filter)
+    if search_text:
+        conditions.append("(url LIKE ? OR message LIKE ?)")
+        params.extend([f"%{search_text}%", f"%{search_text}%"])
+
+    where_sql = ("WHERE " + " AND ".join(conditions)) if conditions else ""
+    records = conn.execute(f"""
+        SELECT url, alert_type, message, created_at
+        FROM alerts
+        {where_sql}
+        ORDER BY id DESC
+        LIMIT 200
+    """, params).fetchall()
     conn.close()
 
     rows = ""
@@ -398,10 +415,14 @@ def alerts():
     if not rows:
         rows = """
         <tr><td colspan="4" class="empty">
-            No alerts recorded yet. Alerts appear here when a website changes
-            from Online to Offline or from Offline to Online.
+            No matching alerts found. Try changing the event filter or search text.
         </td></tr>
         """
+
+    safe_search = escape(search_text, quote=True)
+    all_selected = "selected" if event_filter == "ALL" else ""
+    down_selected = "selected" if event_filter == "DOWN" else ""
+    recovered_selected = "selected" if event_filter == "RECOVERED" else ""
 
     return f"""
     <!DOCTYPE html>
@@ -439,6 +460,16 @@ def alerts():
         .panel-head {{ padding:20px; border-bottom:1px solid #223149; }}
         .panel-title {{ font-size:14px; font-weight:750; }}
         .panel-sub {{ color:#91a1b9; font-size:11px; margin-top:5px; }}
+        .filters {{ display:flex; gap:10px; flex-wrap:wrap; margin-top:16px; }}
+        .filters input, .filters select {{ min-height:40px; border-radius:8px;
+          border:1px solid #30415d; background:#0c1729; color:#eef4ff;
+          padding:0 12px; font-size:12px; }}
+        .filters input {{ flex:1; min-width:190px; }}
+        .filters select {{ min-width:145px; }}
+        .filters button {{ border:0; border-radius:8px; padding:0 16px;
+          min-height:40px; color:#071323; font-weight:800; cursor:pointer;
+          background:linear-gradient(135deg,#9aa8ff,#61e1cc); }}
+        .clear {{ color:#aab8ce; font-size:12px; align-self:center; padding:0 5px; }}
         .table-wrap {{ overflow-x:auto; }}
         table {{ width:100%; border-collapse:collapse; min-width:720px; }}
         th {{ text-align:left; color:#7f91aa; background:#111d30;
@@ -467,7 +498,7 @@ def alerts():
           <div>
             <div class="eyebrow">OBSERVABILITY / EVENTS</div>
             <h1>Alert history</h1>
-            <div class="sub">A record of website outages and recoveries detected by monitoring.</div>
+            <div class="sub">Search and filter website outages and recovery events.</div>
           </div>
           <div class="actions">
             <a class="btn" href="/dashboard">← Dashboard</a>
@@ -487,7 +518,18 @@ def alerts():
         <section class="panel">
           <div class="panel-head">
             <div class="panel-title">Recent alerts</div>
-            <div class="panel-sub">Showing up to the latest 200 status-transition alerts.</div>
+            <div class="panel-sub">Showing up to 200 matching alerts, newest first.</div>
+            <form class="filters" method="get" action="/alerts">
+              <input type="search" name="q" value="{safe_search}"
+                     placeholder="Search website or alert details">
+              <select name="type" aria-label="Filter alert type">
+                <option value="ALL" {all_selected}>All events</option>
+                <option value="DOWN" {down_selected}>Website down</option>
+                <option value="RECOVERED" {recovered_selected}>Recovered</option>
+              </select>
+              <button type="submit">Apply filters</button>
+              <a class="clear" href="/alerts">Clear</a>
+            </form>
           </div>
           <div class="table-wrap">
             <table>
@@ -496,11 +538,12 @@ def alerts():
             </table>
           </div>
         </section>
-        <p class="note">An alert is recorded when a monitored website changes status. Routine checks that remain Online or remain Offline are not added to this list. Existing monitoring history is preserved.</p>
+        <p class="note">An alert is recorded when a monitored website changes status. Routine checks that remain Online or remain Offline are not added to this list.</p>
       </main>
     </body>
     </html>
     """
+
 
 
 @app.route("/dashboard")
