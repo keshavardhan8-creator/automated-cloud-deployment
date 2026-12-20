@@ -65,7 +65,24 @@ def send_email(subject, body):
     try:
         print("EMAIL DEBUG: Connecting to Gmail SMTP...", flush=True)
 
-        with smtplib.SMTP("smtp.gmail.com", 587, timeout=20) as server:
+          try:
+        print("EMAIL DEBUG: Connecting to Gmail SMTP port 465...", flush=True)
+
+        with smtplib.SMTP_SSL(
+            "smtp.gmail.com",
+            465,
+            timeout=20
+        ) as server:
+            server.login(gmail, password)
+            print("EMAIL DEBUG: Gmail authentication successful.", flush=True)
+            server.send_message(message)
+
+        print("EMAIL SUCCESS: Alert email sent.", flush=True)
+        return True
+
+    except Exception as error:
+        print("EMAIL ERROR:", type(error).__name__, str(error), flush=True)
+        return False
             server.starttls()
             print("EMAIL DEBUG: SMTP connection secured.", flush=True)
 
