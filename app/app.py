@@ -433,21 +433,21 @@ def dashboard():
     <head>
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <title>PulseWatch | Monitoring Dashboard</title>
+        <title>NEXUS | Website Observability</title>
         <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
         <style>
             :root {{
-                --bg: #0b1120;
-                --panel: #121c2f;
-                --panel2: #17243a;
-                --border: #26354d;
+                --bg: #080d19;
+                --panel: #101a2b;
+                --panel2: #17243b;
+                --border: #2a3a54;
                 --text: #eef4ff;
                 --muted: #91a1b9;
-                --blue: #69a7ff;
-                --cyan: #55d6e8;
-                --green: #36d399;
-                --red: #fb7185;
-                --purple: #a78bfa;
+                --blue: #8b9cff;
+                --cyan: #55d9c7;
+                --green: #39d6a3;
+                --red: #ff718b;
+                --purple: #b49aff;
             }}
             * {{ box-sizing: border-box; }}
             body {{
@@ -465,7 +465,7 @@ def dashboard():
             .brand-mark {{
                 width: 38px; height: 38px; border-radius: 12px;
                 display: grid; place-items: center; color: #081323;
-                font-weight: 900; background: linear-gradient(135deg, #69a7ff, #55d6e8);
+                font-weight: 900; background: linear-gradient(135deg, #8b9cff, #55d9c7);
             }}
             .brand-name {{ font-size: 16px; font-weight: 750; letter-spacing: .2px; }}
             .brand-sub {{ color: var(--muted); font-size: 11px; margin-top: 3px; }}
@@ -475,7 +475,7 @@ def dashboard():
                 text-decoration: none; padding: 12px 13px; margin: 4px 0;
                 border-radius: 10px; font-size: 13px; font-weight: 600;
             }}
-            .nav a.active, .nav a:hover {{ color: #fff; background: #1b2b45; }}
+            .nav a.active, .nav a:hover {{ color: #fff; background: #1b2b46; }}
             .nav a.active {{ box-shadow: inset 3px 0 var(--blue); }}
             .nav-icon {{ width: 18px; text-align: center; color: var(--blue); }}
             .sidebar-note {{
@@ -490,13 +490,50 @@ def dashboard():
             h1 {{ margin: 7px 0 5px; font-size: clamp(24px, 3vw, 31px); letter-spacing: -.8px; }}
             .subtitle {{ color: var(--muted); font-size: 13px; }}
             .top-actions {{ display: flex; align-items: center; gap: 10px; }}
+            .live-indicator {{
+                display: inline-flex; align-items: center; gap: 8px;
+                color: #9fb2ca; font-size: 11px; font-weight: 700;
+                padding: 9px 11px; border: 1px solid var(--border);
+                border-radius: 9px; background: rgba(18,30,49,.75);
+            }}
+            .live-indicator::before {{
+                content: ""; width: 7px; height: 7px; border-radius: 50%;
+                background: var(--green); box-shadow: 0 0 12px var(--green);
+            }}
+            .card, .panel {{
+                backdrop-filter: blur(12px);
+            }}
+            .metric {{
+                position: relative; overflow: hidden;
+            }}
+            .metric::after {{
+                content: ""; position: absolute; right: -28px; bottom: -42px;
+                width: 105px; height: 105px; border-radius: 50%;
+                background: radial-gradient(circle, rgba(139,156,255,.12), transparent 70%);
+                pointer-events: none;
+            }}
+            .panel-title {{ letter-spacing: -.15px; }}
+            tbody tr:hover {{ background: rgba(139,156,255,.045); }}
+            .button {{ transition: transform .18s ease, border-color .18s ease, background .18s ease; }}
+            .button:hover {{ transform: translateY(-1px); border-color: #60749a; }}
+            .button.primary:hover {{ filter: brightness(1.08); }}
+            @media (prefers-reduced-motion: no-preference) {{
+                .metric {{ animation: rise-in .45s ease both; }}
+                .metric:nth-child(2) {{ animation-delay: .05s; }}
+                .metric:nth-child(3) {{ animation-delay: .1s; }}
+                .metric:nth-child(4) {{ animation-delay: .15s; }}
+                @keyframes rise-in {{
+                    from {{ opacity: 0; transform: translateY(7px); }}
+                    to {{ opacity: 1; transform: translateY(0); }}
+                }}
+            }}
             .button {{
                 display: inline-flex; align-items: center; justify-content: center;
                 text-decoration: none; border-radius: 10px; padding: 11px 15px;
                 font-size: 12px; font-weight: 750; border: 1px solid var(--border);
                 color: var(--text); background: var(--panel2);
             }}
-            .button.primary {{ color: #071323; background: linear-gradient(135deg, #79b4ff, #5ed9e8); border: 0; }}
+            .button.primary {{ color: #071323; background: linear-gradient(135deg, #9aa8ff, #61e1cc); border: 0; }}
             .grid-cards {{ display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 15px; margin-bottom: 18px; }}
             .card, .panel {{
                 background: linear-gradient(145deg, #142139, #101a2d);
@@ -505,7 +542,7 @@ def dashboard():
             }}
             .metric {{ padding: 19px 20px; min-height: 132px; }}
             .metric-head {{ display: flex; justify-content: space-between; align-items: center; color: var(--muted); font-size: 12px; font-weight: 650; }}
-            .metric-icon {{ width: 32px; height: 32px; display: grid; place-items: center; border-radius: 9px; background: #203453; color: var(--blue); font-size: 15px; }}
+            .metric-icon {{ width: 32px; height: 32px; display: grid; place-items: center; border-radius: 9px; background: #202f4c; color: var(--blue); font-size: 15px; }}
             .metric-value {{ font-size: 30px; font-weight: 800; margin-top: 13px; letter-spacing: -.8px; }}
             .metric-foot {{ color: var(--muted); font-size: 11px; margin-top: 4px; }}
             .green-text {{ color: var(--green); }} .red-text {{ color: var(--red); }}
@@ -514,7 +551,7 @@ def dashboard():
             .panel-head {{ display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 17px; }}
             .panel-title {{ font-size: 14px; font-weight: 750; }}
             .panel-sub {{ color: var(--muted); font-size: 11px; margin-top: 5px; }}
-            .tag {{ color: #9ec6ff; background: #1c3556; padding: 6px 9px; border-radius: 7px; font-size: 10px; font-weight: 750; }}
+            .tag {{ color: #9ec6ff; background: #28345b; padding: 6px 9px; border-radius: 7px; font-size: 10px; font-weight: 750; }}
             .chart-wrap {{ height: 220px; position: relative; }}
             .status-layout {{ display: flex; align-items: center; gap: 20px; min-height: 220px; }}
             .donut-wrap {{ width: 55%; max-width: 190px; height: 190px; }}
@@ -530,11 +567,11 @@ def dashboard():
             td {{ border-top: 1px solid #223149; padding: 15px 20px; font-size: 12px; }}
             .website-cell {{ display: flex; align-items: center; gap: 10px; font-weight: 650; overflow-wrap: anywhere; }}
             .site-dot {{ width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }}
-            .site-dot.online {{ background: var(--green); box-shadow: 0 0 10px #36d39988; }}
-            .site-dot.offline {{ background: var(--red); box-shadow: 0 0 10px #fb718588; }}
+            .site-dot.online {{ background: var(--green); box-shadow: 0 0 10px #39d6a388; }}
+            .site-dot.offline {{ background: var(--red); box-shadow: 0 0 10px #ff718b88; }}
             .status-pill {{ border-radius: 20px; padding: 5px 9px; font-size: 10px; font-weight: 800; }}
-            .status-pill.online {{ color: var(--green); background: #12352f; }}
-            .status-pill.offline {{ color: var(--red); background: #3b202c; }}
+            .status-pill.online {{ color: var(--green); background: #123a36; }}
+            .status-pill.offline {{ color: var(--red); background: #402331; }}
             .number-cell {{ font-variant-numeric: tabular-nums; }}
             .muted {{ color: var(--muted); }}
             .empty-state {{ color: var(--muted); text-align: center; padding: 25px; }}
@@ -542,8 +579,8 @@ def dashboard():
             .event-row {{ display: flex; align-items: center; gap: 11px; padding: 12px 0; border-bottom: 1px solid #223149; min-width: 0; }}
             .event-row:last-child {{ border-bottom: 0; }}
             .event-icon {{ width: 27px; height: 27px; border-radius: 8px; display: grid; place-items: center; font-weight: 900; flex-shrink: 0; }}
-            .event-icon.online {{ color: var(--green); background: #12352f; }}
-            .event-icon.offline {{ color: var(--red); background: #3b202c; }}
+            .event-icon.online {{ color: var(--green); background: #123a36; }}
+            .event-icon.offline {{ color: var(--red); background: #402331; }}
             .event-copy {{ min-width: 0; flex: 1; display: grid; gap: 3px; }}
             .event-copy strong {{ font-size: 11px; overflow-wrap: anywhere; }}
             .event-copy span, .event-time {{ color: var(--muted); font-size: 10px; }}
@@ -579,7 +616,7 @@ def dashboard():
             <aside class="sidebar">
                 <div class="brand">
                     <div class="brand-mark">P</div>
-                    <div><div class="brand-name">PulseWatch</div><div class="brand-sub">MONITORING CENTER</div></div>
+                    <div><div class="brand-name">NEXUS</div><div class="brand-sub">WEBSITE OBSERVABILITY</div></div>
                 </div>
                 <div class="nav-label">WORKSPACE</div>
                 <nav class="nav">
@@ -594,11 +631,12 @@ def dashboard():
             <main class="main">
                 <header class="topbar">
                     <div>
-                        <div class="eyebrow">SYSTEM OVERVIEW</div>
-                        <h1>Monitoring dashboard</h1>
-                        <div class="subtitle">A clear view of your website health and performance.</div>
+                        <div class="eyebrow">OBSERVABILITY / OVERVIEW</div>
+                        <h1>Website observability</h1>
+                        <div class="subtitle">Monitor availability, latency, and service health from one place.</div>
                     </div>
                     <div class="top-actions">
+                        <span class="live-indicator">Monitoring active</span>
                         <a class="button" href="/history">View history</a>
                         <a class="button primary" href="/monitor">＋ Add website</a>
                     </div>
@@ -642,8 +680,8 @@ def dashboard():
                         <div class="status-layout">
                             <div class="donut-wrap"><canvas id="statusChart"></canvas></div>
                             <div class="legend">
-                                <div class="legend-item"><span class="legend-name"><i class="legend-dot" style="background:#36d399"></i>Online</span><strong>{online}</strong></div>
-                                <div class="legend-item"><span class="legend-name"><i class="legend-dot" style="background:#fb7185"></i>Offline</span><strong>{offline}</strong></div>
+                                <div class="legend-item"><span class="legend-name"><i class="legend-dot" style="background:#39d6a3"></i>Online</span><strong>{online}</strong></div>
+                                <div class="legend-item"><span class="legend-name"><i class="legend-dot" style="background:#ff718b"></i>Offline</span><strong>{offline}</strong></div>
                                 <div class="legend-item"><span class="legend-name">Avg. response</span><strong>{average_response} ms</strong></div>
                             </div>
                         </div>
@@ -668,7 +706,7 @@ def dashboard():
                         <div class="events">{event_rows}</div>
                     </div>
                 </section>
-                <div class="footer-note">PulseWatch · Automated Cloud Deployment and Monitoring System · Automatic checks every 60 seconds</div>
+                <div class="footer-note">NEXUS · Automated Cloud Deployment and Monitoring System · Automatic checks every 60 seconds</div>
             </main>
         </div>
 
@@ -686,7 +724,7 @@ def dashboard():
                     datasets: [{{
                         label: 'Response time (ms)',
                         data: responseValues,
-                        borderColor: '#69a7ff',
+                        borderColor: '#8b9cff',
                         backgroundColor: 'rgba(105,167,255,.13)',
                         fill: true,
                         tension: .35,
@@ -711,7 +749,7 @@ def dashboard():
                     labels: ['Online', 'Offline'],
                     datasets: [{{
                         data: [{online}, {offline}],
-                        backgroundColor: ['#36d399', '#fb7185'],
+                        backgroundColor: ['#39d6a3', '#ff718b'],
                         borderColor: '#142139',
                         borderWidth: 5,
                         hoverOffset: 5
