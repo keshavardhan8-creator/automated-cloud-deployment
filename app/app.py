@@ -850,6 +850,46 @@ def dashboard():
                 .status-layout {{ flex-direction: column; }}
                 .donut-wrap {{ width: 180px; }}
             }}
+            /* Extra small-screen layout and touch-friendly controls */
+            @media (max-width: 480px) {{
+                .sidebar {{ width: 54px; padding: 15px 5px; }}
+                .brand {{ padding: 0 1px 22px; }}
+                .brand-mark {{ width: 38px; height: 38px; border-radius: 11px; }}
+                .nav a {{ min-height: 43px; margin: 5px 0; }}
+                .nav-icon {{ font-size: 16px; }}
+                .main {{ padding: 18px 10px 28px; }}
+                .topbar {{ gap: 12px; margin-bottom: 19px; }}
+                h1 {{ font-size: 23px; }}
+                .subtitle {{ font-size: 12px; line-height: 1.5; }}
+                .top-actions {{ flex-wrap: wrap; }}
+                .live-indicator {{ width: 100%; justify-content: center; }}
+                .top-actions .button {{ min-height: 42px; }}
+                .grid-cards {{ grid-template-columns: minmax(0, 1fr); gap: 9px; }}
+                .metric {{ min-height: 96px; padding: 14px 15px; }}
+                .metric-value {{ margin-top: 8px; font-size: 24px; }}
+                .metric-icon {{ width: 29px; height: 29px; }}
+                .content-grid {{ gap: 11px; margin-bottom: 11px; }}
+                .panel {{ padding: 13px; border-radius: 12px; }}
+                .panel-head {{ flex-wrap: wrap; }}
+                .chart-wrap {{ height: 190px; }}
+                .status-layout {{ gap: 12px; min-height: 0; }}
+                .donut-wrap {{ width: 155px; height: 155px; }}
+                .legend {{ width: 100%; }}
+                .table-panel {{ padding: 0; }}
+                .table-panel .panel-head {{ padding: 15px 13px 0; }}
+                table {{ min-width: 560px; }}
+                th {{ padding: 11px 13px; }}
+                td {{ padding: 12px 13px; }}
+                .event-time {{ white-space: normal; text-align: right; }}
+                .footer-note {{ line-height: 1.5; padding: 0 5px; }}
+            }}
+            @media (max-width: 360px) {{
+                .sidebar {{ width: 48px; }}
+                .main {{ padding-left: 8px; padding-right: 8px; }}
+                .metric-head {{ font-size: 11px; }}
+                .metric-value {{ font-size: 22px; }}
+                .panel-title {{ font-size: 13px; }}
+            }}
         </style>
     </head>
     <body>
