@@ -43,17 +43,70 @@ def init_db():
 
 
 def send_email(subject, body):
+    recipient = os.getenv("ALERT_EMAIL")
+    resend_key = os.getenv("RESEND_API_KEY")
+    resend_from = os.getenv(
+        "RESEND_FROM_EMAIL",
+        "onboarding@resend.dev"
+    )
+
+    print("EMAIL: Starting alert delivery.", flush=True)
+
+    if not recipient:
+        print("EMAIL ERROR: ALERT_EMAIL is missing.", flush=True)
+        return False
+
+    # Cloud email delivery using HTTPS
+    if resend_key:
+        try:
+            print("EMAIL: Sending through Resend HTTPS API.", flush=True)
+
+            response = requests.post(
+                "https://api.resend.com/emails",
+                headers={
+                    "Authorization": f"Bearer {resend_key}",
+                    "Content-Type": "application/json"
+                },
+                json={
+                    "from": resend_from,
+                    "to": [recipient],
+                    "subject": subject,
+                    "text": body
+                },
+                timeout=20
+            )
+
+            if response.status_code in (200, 201):
+                print("EMAIL SUCCESS: Resend accepted the email.",
+                      flush=True)
+                return True
+
+            print(
+                "EMAIL ERROR: Resend response:",
+                response.status_code,
+                response.text,
+                flush=True
+            )
+            return False
+
+        except Exception as error:
+            print(
+                "EMAIL ERROR:",
+                type(error).__name__,
+                str(error),
+                flush=True
+            )
+            return False
+
+    # Gmail SMTP fallback for local testing
     gmail = os.getenv("GMAIL_ADDRESS")
     password = os.getenv("GMAIL_APP_PASSWORD")
-    recipient = os.getenv("ALERT_EMAIL")
 
-    print("EMAIL DEBUG: Starting email function.", flush=True)
-    print("EMAIL DEBUG: Gmail configured:", bool(gmail), flush=True)
-    print("EMAIL DEBUG: App password configured:", bool(password), flush=True)
-    print("EMAIL DEBUG: Recipient configured:", bool(recipient), flush=True)
-
-    if not gmail or not password or not recipient:
-        print("EMAIL ERROR: Gmail settings are missing.", flush=True)
+    if not gmail or not password:
+        print(
+            "EMAIL ERROR: Configure RESEND_API_KEY for cloud email.",
+            flush=True
+        )
         return False
 
     message = EmailMessage()
@@ -63,10 +116,7 @@ def send_email(subject, body):
     message.set_content(body)
 
     try:
-        print("EMAIL DEBUG: Connecting to Gmail SMTP...", flush=True)
-
-          try:
-        print("EMAIL DEBUG: Connecting to Gmail SMTP port 465...", flush=True)
+        print("EMAIL: Trying Gmail SMTP port 465.", flush=True)
 
         with smtplib.SMTP_SSL(
             "smtp.gmail.com",
@@ -74,28 +124,18 @@ def send_email(subject, body):
             timeout=20
         ) as server:
             server.login(gmail, password)
-            print("EMAIL DEBUG: Gmail authentication successful.", flush=True)
             server.send_message(message)
 
-        print("EMAIL SUCCESS: Alert email sent.", flush=True)
+        print("EMAIL SUCCESS: Gmail sent the alert.", flush=True)
         return True
 
     except Exception as error:
-        print("EMAIL ERROR:", type(error).__name__, str(error), flush=True)
-        return False
-            server.starttls()
-            print("EMAIL DEBUG: SMTP connection secured.", flush=True)
-
-            server.login(gmail, password)
-            print("EMAIL DEBUG: Gmail authentication successful.", flush=True)
-
-            server.send_message(message)
-
-        print("EMAIL SUCCESS: Alert email sent.", flush=True)
-        return True
-
-    except Exception as error:
-        print("EMAIL ERROR:", type(error).__name__, str(error), flush=True)
+        print(
+            "EMAIL ERROR:",
+            type(error).__name__,
+            str(error),
+            flush=True
+        )
         return False
 
 
@@ -113,7 +153,9 @@ def check_website(url):
             (time.time() - start_time) * 1000, 2
         )
 
-        status = "Online" if response.status_code < 400 else "Offline"
+        status = (
+            "Online" if response.status_code < 400 else "Offline"
+        )
 
     except requests.RequestException:
         response_time = round(
@@ -162,13 +204,22 @@ def check_website(url):
 
 def automatic_monitoring():
     conn = get_db()
+
     websites = conn.execute(
         "SELECT url FROM websites"
     ).fetchall()
+
     conn.close()
 
     for website in websites:
-        check_website(website[0])
+        try:
+            check_website(website[0])
+        except Exception as error:
+            print(
+                "MONITORING ERROR:",
+                str(error),
+                flush=True
+            )
 
 
 @app.route("/")
@@ -376,6 +427,7 @@ def dashboard():
     </head>
     <body>
         <h1>DevOps Website Monitoring Dashboard</h1>
+
         <div class="cards">
             <div class="card">
                 <h3>Total Websites</h3>
@@ -390,7 +442,9 @@ def dashboard():
                 <h2 class="red">{offline}</h2>
             </div>
         </div>
+
         <h2>Website Monitoring Status</h2>
+
         <table>
             <tr>
                 <th>Website</th>
@@ -399,6 +453,7 @@ def dashboard():
             </tr>
             {rows}
         </table>
+
         <div class="navigation">
             <a href="/monitor">Add Website</a>
             <a href="/history">Monitoring History</a>
@@ -412,6 +467,7 @@ def dashboard():
 init_db()
 
 scheduler = BackgroundScheduler()
+
 scheduler.add_job(
     automatic_monitoring,
     "interval",
@@ -420,6 +476,7 @@ scheduler.add_job(
     replace_existing=True,
     max_instances=1
 )
+
 scheduler.start()
 
 
@@ -429,13 +486,3 @@ if __name__ == "__main__":
         port=int(os.environ.get("PORT", 5000)),
         debug=False
     )
-
-
-    
-          
-       
-       
-     
-   
-
-   
