@@ -351,9 +351,22 @@ def dashboard():
     chart_records = conn.execute("""
         SELECT url, response_time, checked_at
         FROM history
+        WHERE checked_at >= datetime('now', '-24 hours')
         ORDER BY id DESC
-        LIMIT 30
+        LIMIT 120
     """).fetchall()
+
+    # Summary statistics from real checks recorded in the last 24 hours.
+    daily_stats = conn.execute("""
+        SELECT
+            COUNT(*) AS total_checks,
+            SUM(CASE WHEN status = 'Online' THEN 1 ELSE 0 END) AS successful_checks,
+            AVG(response_time) AS average_response,
+            MIN(response_time) AS fastest_response,
+            MAX(response_time) AS slowest_response
+        FROM history
+        WHERE checked_at >= datetime('now', '-24 hours')
+    """).fetchone()
 
     # Recent status events for the alert panel.
     recent_events = conn.execute("""
@@ -370,8 +383,18 @@ def dashboard():
     checked = len(records)
     uptime = round((online / checked) * 100, 1) if checked else 0
     average_response = (
-        round(sum((r[2] or 0) for r in records) / checked, 1)
-        if checked else 0
+        round(daily_stats[2], 1) if daily_stats and daily_stats[2] is not None else 0
+    )
+    fastest_response = (
+        round(daily_stats[3], 1) if daily_stats and daily_stats[3] is not None else 0
+    )
+    slowest_response = (
+        round(daily_stats[4], 1) if daily_stats and daily_stats[4] is not None else 0
+    )
+    checks_24h = daily_stats[0] or 0 if daily_stats else 0
+    successful_24h = daily_stats[1] or 0 if daily_stats else 0
+    availability_24h = (
+        round((successful_24h / checks_24h) * 100, 1) if checks_24h else 0
     )
 
     rows = ""
@@ -534,7 +557,7 @@ def dashboard():
                 color: var(--text); background: var(--panel2);
             }}
             .button.primary {{ color: #071323; background: linear-gradient(135deg, #9aa8ff, #61e1cc); border: 0; }}
-            .grid-cards {{ display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 15px; margin-bottom: 18px; }}
+            .grid-cards {{ display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 15px; margin-bottom: 18px; }}
             .card, .panel {{
                 background: linear-gradient(145deg, #142139, #101a2d);
                 border: 1px solid var(--border); border-radius: 15px;
@@ -659,17 +682,37 @@ def dashboard():
                         <div class="metric-foot">Need attention</div>
                     </div>
                     <div class="card metric">
-                        <div class="metric-head"><span>Availability</span><span class="metric-icon">％</span></div>
+                        <div class="metric-head"><span>Current availability</span><span class="metric-icon">％</span></div>
                         <div class="metric-value">{uptime}%</div>
                         <div class="metric-foot">Based on latest status of each website</div>
+                    </div>
+                    <div class="card metric">
+                        <div class="metric-head"><span>24h check success</span><span class="metric-icon">24h</span></div>
+                        <div class="metric-value">{availability_24h}%</div>
+                        <div class="metric-foot">{successful_24h} successful of {checks_24h} checks</div>
+                    </div>
+                    <div class="card metric">
+                        <div class="metric-head"><span>Average response</span><span class="metric-icon">↔</span></div>
+                        <div class="metric-value">{average_response}<span style="font-size:14px"> ms</span></div>
+                        <div class="metric-foot">Across checks in the last 24 hours</div>
+                    </div>
+                    <div class="card metric">
+                        <div class="metric-head"><span>Fastest response</span><span class="metric-icon">↗</span></div>
+                        <div class="metric-value">{fastest_response}<span style="font-size:14px"> ms</span></div>
+                        <div class="metric-foot">Lowest recorded response time · 24h</div>
+                    </div>
+                    <div class="card metric">
+                        <div class="metric-head"><span>Slowest response</span><span class="metric-icon">↘</span></div>
+                        <div class="metric-value">{slowest_response}<span style="font-size:14px"> ms</span></div>
+                        <div class="metric-foot">Highest recorded response time · 24h</div>
                     </div>
                 </section>
 
                 <section class="content-grid">
                     <div class="panel">
                         <div class="panel-head">
-                            <div><div class="panel-title">Response time</div><div class="panel-sub">Recent monitoring checks · milliseconds</div></div>
-                            <span class="tag">LATEST 30 CHECKS</span>
+                            <div><div class="panel-title">Response time</div><div class="panel-sub">Last 24 hours · milliseconds</div></div>
+                            <span class="tag">LAST 24 HOURS</span>
                         </div>
                         <div class="chart-wrap"><canvas id="responseChart"></canvas></div>
                     </div>
@@ -682,7 +725,7 @@ def dashboard():
                             <div class="legend">
                                 <div class="legend-item"><span class="legend-name"><i class="legend-dot" style="background:#39d6a3"></i>Online</span><strong>{online}</strong></div>
                                 <div class="legend-item"><span class="legend-name"><i class="legend-dot" style="background:#ff718b"></i>Offline</span><strong>{offline}</strong></div>
-                                <div class="legend-item"><span class="legend-name">Avg. response</span><strong>{average_response} ms</strong></div>
+                                <div class="legend-item"><span class="legend-name">24h avg. response</span><strong>{average_response} ms</strong></div>
                             </div>
                         </div>
                     </div>
