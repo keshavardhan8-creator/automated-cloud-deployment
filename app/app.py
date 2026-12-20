@@ -57,6 +57,7 @@ def send_email(subject, body):
         print("EMAIL ERROR: ALERT_EMAIL is missing.", flush=True)
         return False
 
+    # Cloud email delivery using HTTPS
     if resend_key:
         try:
             print("EMAIL: Sending through Resend HTTPS API.", flush=True)
@@ -98,6 +99,7 @@ def send_email(subject, body):
             )
             return False
 
+    # Gmail SMTP fallback for local testing
     gmail = os.getenv("GMAIL_ADDRESS")
     password = os.getenv("GMAIL_APP_PASSWORD")
 
@@ -335,136 +337,399 @@ def dashboard():
     ).fetchone()[0]
 
     records = conn.execute("""
-        SELECT h.url, h.status, h.response_time
+        SELECT h.url, h.status, h.response_time, h.checked_at
         FROM history h
         INNER JOIN (
             SELECT url, MAX(id) AS latest_id
             FROM history
             GROUP BY url
         ) latest ON h.id = latest.latest_id
+        ORDER BY h.url
+    """).fetchall()
+
+    # Recent response-time readings for the chart.
+    chart_records = conn.execute("""
+        SELECT url, response_time, checked_at
+        FROM history
+        ORDER BY id DESC
+        LIMIT 30
+    """).fetchall()
+
+    # Recent status events for the alert panel.
+    recent_events = conn.execute("""
+        SELECT url, status, response_time, checked_at
+        FROM history
+        ORDER BY id DESC
+        LIMIT 8
     """).fetchall()
 
     conn.close()
 
     online = sum(1 for r in records if r[1] == "Online")
     offline = sum(1 for r in records if r[1] == "Offline")
+    checked = len(records)
+    uptime = round((online / checked) * 100, 1) if checked else 0
+    average_response = (
+        round(sum((r[2] or 0) for r in records) / checked, 1)
+        if checked else 0
+    )
 
     rows = ""
-
     for record in records:
-        status_color = (
-            "#22c55e" if record[1] == "Online" else "#ef4444"
-        )
-
+        status_class = "online" if record[1] == "Online" else "offline"
+        response_value = f"{record[2]:.1f} ms" if record[2] is not None else "—"
+        checked_at = record[3] or "Not available"
         rows += f"""
         <tr>
-            <td>{record[0]}</td>
-            <td style="color:{status_color};font-weight:bold;">
-                {record[1]}
+            <td class="website-cell">
+                <span class="site-dot {status_class}"></span>
+                <span>{record[0]}</span>
             </td>
-            <td>{record[2]} ms</td>
+            <td><span class="status-pill {status_class}">{record[1]}</span></td>
+            <td class="number-cell">{response_value}</td>
+            <td class="muted">{checked_at}</td>
         </tr>
         """
 
+    if not rows:
+        rows = """
+        <tr><td colspan="4" class="empty-state">
+            No websites monitored yet. Choose “Add website” to get started.
+        </td></tr>
+        """
+
+    labels = [
+        (r[2] or "")[11:19] if len(r[2] or "") >= 19 else (r[2] or "")
+        for r in reversed(chart_records)
+    ]
+    response_values = [
+        round(r[1] or 0, 1) for r in reversed(chart_records)
+    ]
+
+    import json
+    chart_labels_json = json.dumps(labels)
+    response_values_json = json.dumps(response_values)
+
+    event_rows = ""
+    for event in recent_events:
+        event_class = "online" if event[1] == "Online" else "offline"
+        event_rows += f"""
+        <div class="event-row">
+            <span class="event-icon {event_class}">{'✓' if event[1] == 'Online' else '!'}</span>
+            <div class="event-copy">
+                <strong>{event[0]}</strong>
+                <span>{'Website is online' if event[1] == 'Online' else 'Website is offline'}</span>
+            </div>
+            <span class="event-time">{event[3] or ''}</span>
+        </div>
+        """
+
+    if not event_rows:
+        event_rows = '<div class="empty-state">No monitoring events yet.</div>'
+
     return f"""
     <!DOCTYPE html>
-    <html>
+    <html lang="en">
     <head>
-        <title>DevOps Monitoring Dashboard</title>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <title>PulseWatch | Monitoring Dashboard</title>
+        <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
         <style>
+            :root {{
+                --bg: #0b1120;
+                --panel: #121c2f;
+                --panel2: #17243a;
+                --border: #26354d;
+                --text: #eef4ff;
+                --muted: #91a1b9;
+                --blue: #69a7ff;
+                --cyan: #55d6e8;
+                --green: #36d399;
+                --red: #fb7185;
+                --purple: #a78bfa;
+            }}
+            * {{ box-sizing: border-box; }}
             body {{
                 margin: 0;
-                padding: 30px;
-                font-family: Arial, sans-serif;
-                background: #101827;
-                color: white;
+                background: var(--bg);
+                color: var(--text);
+                font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
             }}
-            h1 {{
-                text-align: center;
-                color: #60a5fa;
-                margin-bottom: 35px;
+            .app {{ min-height: 100vh; display: flex; }}
+            .sidebar {{
+                width: 238px; flex-shrink: 0; padding: 28px 18px;
+                background: #0e1728; border-right: 1px solid var(--border);
             }}
-            .cards {{
-                display: flex;
-                gap: 20px;
-                margin-bottom: 35px;
-                flex-wrap: wrap;
+            .brand {{ display: flex; align-items: center; gap: 11px; padding: 0 10px 34px; }}
+            .brand-mark {{
+                width: 38px; height: 38px; border-radius: 12px;
+                display: grid; place-items: center; color: #081323;
+                font-weight: 900; background: linear-gradient(135deg, #69a7ff, #55d6e8);
             }}
-            .card {{
-                flex: 1;
-                min-width: 160px;
-                padding: 25px;
-                border-radius: 12px;
-                background: #1e293b;
-                text-align: center;
+            .brand-name {{ font-size: 16px; font-weight: 750; letter-spacing: .2px; }}
+            .brand-sub {{ color: var(--muted); font-size: 11px; margin-top: 3px; }}
+            .nav-label {{ color: #667892; font-size: 10px; letter-spacing: 1.5px; font-weight: 800; padding: 0 12px 12px; }}
+            .nav a {{
+                display: flex; align-items: center; gap: 12px; color: #a9b8ce;
+                text-decoration: none; padding: 12px 13px; margin: 4px 0;
+                border-radius: 10px; font-size: 13px; font-weight: 600;
             }}
-            .card h2 {{
-                font-size: 36px;
+            .nav a.active, .nav a:hover {{ color: #fff; background: #1b2b45; }}
+            .nav a.active {{ box-shadow: inset 3px 0 var(--blue); }}
+            .nav-icon {{ width: 18px; text-align: center; color: var(--blue); }}
+            .sidebar-note {{
+                margin: 38px 5px 0; padding: 14px; border: 1px solid var(--border);
+                border-radius: 12px; background: #111d31; color: var(--muted);
+                font-size: 11px; line-height: 1.6;
             }}
-            .green {{ color: #22c55e; }}
-            .red {{ color: #ef4444; }}
-            table {{
-                width: 100%;
-                border-collapse: collapse;
-                background: #1e293b;
+            .sidebar-note strong {{ display: block; color: var(--text); margin-bottom: 4px; }}
+            .main {{ flex: 1; min-width: 0; padding: 30px 36px 42px; max-width: 1600px; }}
+            .topbar {{ display: flex; align-items: center; justify-content: space-between; gap: 18px; margin-bottom: 30px; }}
+            .eyebrow {{ color: var(--blue); text-transform: uppercase; font-size: 10px; font-weight: 800; letter-spacing: 1.8px; }}
+            h1 {{ margin: 7px 0 5px; font-size: clamp(24px, 3vw, 31px); letter-spacing: -.8px; }}
+            .subtitle {{ color: var(--muted); font-size: 13px; }}
+            .top-actions {{ display: flex; align-items: center; gap: 10px; }}
+            .button {{
+                display: inline-flex; align-items: center; justify-content: center;
+                text-decoration: none; border-radius: 10px; padding: 11px 15px;
+                font-size: 12px; font-weight: 750; border: 1px solid var(--border);
+                color: var(--text); background: var(--panel2);
             }}
-            th, td {{
-                padding: 15px;
-                border: 1px solid #475569;
-                text-align: left;
-                overflow-wrap: anywhere;
+            .button.primary {{ color: #071323; background: linear-gradient(135deg, #79b4ff, #5ed9e8); border: 0; }}
+            .grid-cards {{ display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 15px; margin-bottom: 18px; }}
+            .card, .panel {{
+                background: linear-gradient(145deg, #142139, #101a2d);
+                border: 1px solid var(--border); border-radius: 15px;
+                box-shadow: 0 12px 32px rgba(0,0,0,.12);
             }}
-            th {{ background: #334155; }}
-            a {{
-                color: #60a5fa;
-                margin-right: 20px;
-                text-decoration: none;
+            .metric {{ padding: 19px 20px; min-height: 132px; }}
+            .metric-head {{ display: flex; justify-content: space-between; align-items: center; color: var(--muted); font-size: 12px; font-weight: 650; }}
+            .metric-icon {{ width: 32px; height: 32px; display: grid; place-items: center; border-radius: 9px; background: #203453; color: var(--blue); font-size: 15px; }}
+            .metric-value {{ font-size: 30px; font-weight: 800; margin-top: 13px; letter-spacing: -.8px; }}
+            .metric-foot {{ color: var(--muted); font-size: 11px; margin-top: 4px; }}
+            .green-text {{ color: var(--green); }} .red-text {{ color: var(--red); }}
+            .content-grid {{ display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(260px, .9fr); gap: 17px; margin-bottom: 17px; }}
+            .panel {{ padding: 20px; min-width: 0; }}
+            .panel-head {{ display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 17px; }}
+            .panel-title {{ font-size: 14px; font-weight: 750; }}
+            .panel-sub {{ color: var(--muted); font-size: 11px; margin-top: 5px; }}
+            .tag {{ color: #9ec6ff; background: #1c3556; padding: 6px 9px; border-radius: 7px; font-size: 10px; font-weight: 750; }}
+            .chart-wrap {{ height: 220px; position: relative; }}
+            .status-layout {{ display: flex; align-items: center; gap: 20px; min-height: 220px; }}
+            .donut-wrap {{ width: 55%; max-width: 190px; height: 190px; }}
+            .legend {{ flex: 1; display: grid; gap: 15px; }}
+            .legend-item {{ display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--muted); font-size: 11px; }}
+            .legend-name {{ display: flex; align-items: center; gap: 8px; }}
+            .legend-dot {{ width: 8px; height: 8px; border-radius: 50%; }}
+            .legend strong {{ color: var(--text); font-size: 14px; }}
+            .table-panel {{ padding: 0; overflow: hidden; }}
+            .table-panel .panel-head {{ padding: 20px 20px 0; }}
+            table {{ width: 100%; border-collapse: collapse; }}
+            th {{ color: #7f91aa; text-align: left; font-size: 10px; text-transform: uppercase; letter-spacing: 1px; padding: 13px 20px; background: #111d30; }}
+            td {{ border-top: 1px solid #223149; padding: 15px 20px; font-size: 12px; }}
+            .website-cell {{ display: flex; align-items: center; gap: 10px; font-weight: 650; overflow-wrap: anywhere; }}
+            .site-dot {{ width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }}
+            .site-dot.online {{ background: var(--green); box-shadow: 0 0 10px #36d39988; }}
+            .site-dot.offline {{ background: var(--red); box-shadow: 0 0 10px #fb718588; }}
+            .status-pill {{ border-radius: 20px; padding: 5px 9px; font-size: 10px; font-weight: 800; }}
+            .status-pill.online {{ color: var(--green); background: #12352f; }}
+            .status-pill.offline {{ color: var(--red); background: #3b202c; }}
+            .number-cell {{ font-variant-numeric: tabular-nums; }}
+            .muted {{ color: var(--muted); }}
+            .empty-state {{ color: var(--muted); text-align: center; padding: 25px; }}
+            .events {{ display: grid; gap: 0; }}
+            .event-row {{ display: flex; align-items: center; gap: 11px; padding: 12px 0; border-bottom: 1px solid #223149; min-width: 0; }}
+            .event-row:last-child {{ border-bottom: 0; }}
+            .event-icon {{ width: 27px; height: 27px; border-radius: 8px; display: grid; place-items: center; font-weight: 900; flex-shrink: 0; }}
+            .event-icon.online {{ color: var(--green); background: #12352f; }}
+            .event-icon.offline {{ color: var(--red); background: #3b202c; }}
+            .event-copy {{ min-width: 0; flex: 1; display: grid; gap: 3px; }}
+            .event-copy strong {{ font-size: 11px; overflow-wrap: anywhere; }}
+            .event-copy span, .event-time {{ color: var(--muted); font-size: 10px; }}
+            .event-time {{ white-space: nowrap; }}
+            .footer-note {{ color: #64758e; font-size: 10px; margin-top: 18px; text-align: center; }}
+            @media (max-width: 1050px) {{
+                .grid-cards {{ grid-template-columns: repeat(2, minmax(0, 1fr)); }}
+                .content-grid {{ grid-template-columns: 1fr; }}
             }}
-            a:hover {{ text-decoration: underline; }}
-            .navigation {{ margin-top: 25px; }}
+            @media (max-width: 720px) {{
+                .sidebar {{ width: 64px; padding: 20px 8px; }}
+                .brand {{ padding: 0 4px 28px; }}
+                .brand-name, .brand-sub, .nav-label, .nav-text, .sidebar-note {{ display: none; }}
+                .brand-mark {{ width: 42px; height: 42px; }}
+                .nav a {{ justify-content: center; padding: 13px 5px; }}
+                .main {{ padding: 22px 14px; }}
+                .topbar {{ align-items: flex-start; flex-direction: column; }}
+                .top-actions {{ width: 100%; }}
+                .button {{ flex: 1; }}
+                .grid-cards {{ gap: 10px; }}
+                .metric {{ padding: 14px; min-height: 115px; }}
+                .metric-value {{ font-size: 25px; }}
+                .panel {{ padding: 15px; }}
+                .table-panel {{ overflow-x: auto; }}
+                table {{ min-width: 620px; }}
+                .status-layout {{ flex-direction: column; }}
+                .donut-wrap {{ width: 180px; }}
+            }}
         </style>
     </head>
     <body>
-        <h1>DevOps Website Monitoring Dashboard</h1>
+        <div class="app">
+            <aside class="sidebar">
+                <div class="brand">
+                    <div class="brand-mark">P</div>
+                    <div><div class="brand-name">PulseWatch</div><div class="brand-sub">MONITORING CENTER</div></div>
+                </div>
+                <div class="nav-label">WORKSPACE</div>
+                <nav class="nav">
+                    <a class="active" href="/dashboard"><span class="nav-icon">▦</span><span class="nav-text">Overview</span></a>
+                    <a href="/monitor"><span class="nav-icon">＋</span><span class="nav-text">Add website</span></a>
+                    <a href="/history"><span class="nav-icon">◷</span><span class="nav-text">Monitoring history</span></a>
+                    <a href="/"><span class="nav-icon">⌂</span><span class="nav-text">Home</span></a>
+                </nav>
+                <div class="sidebar-note"><strong>Monitoring is active</strong>Websites are checked automatically every 60 seconds.</div>
+            </aside>
 
-        <div class="cards">
-            <div class="card">
-                <h3>Total Websites</h3>
-                <h2>{total}</h2>
-            </div>
-            <div class="card">
-                <h3>Online Websites</h3>
-                <h2 class="green">{online}</h2>
-            </div>
-            <div class="card">
-                <h3>Offline Websites</h3>
-                <h2 class="red">{offline}</h2>
-            </div>
+            <main class="main">
+                <header class="topbar">
+                    <div>
+                        <div class="eyebrow">SYSTEM OVERVIEW</div>
+                        <h1>Monitoring dashboard</h1>
+                        <div class="subtitle">A clear view of your website health and performance.</div>
+                    </div>
+                    <div class="top-actions">
+                        <a class="button" href="/history">View history</a>
+                        <a class="button primary" href="/monitor">＋ Add website</a>
+                    </div>
+                </header>
+
+                <section class="grid-cards">
+                    <div class="card metric">
+                        <div class="metric-head"><span>Total websites</span><span class="metric-icon">◎</span></div>
+                        <div class="metric-value">{total}</div>
+                        <div class="metric-foot">Websites added for monitoring</div>
+                    </div>
+                    <div class="card metric">
+                        <div class="metric-head"><span>Online now</span><span class="metric-icon">↗</span></div>
+                        <div class="metric-value green-text">{online}</div>
+                        <div class="metric-foot">Currently reporting healthy</div>
+                    </div>
+                    <div class="card metric">
+                        <div class="metric-head"><span>Offline now</span><span class="metric-icon">!</span></div>
+                        <div class="metric-value red-text">{offline}</div>
+                        <div class="metric-foot">Need attention</div>
+                    </div>
+                    <div class="card metric">
+                        <div class="metric-head"><span>Availability</span><span class="metric-icon">％</span></div>
+                        <div class="metric-value">{uptime}%</div>
+                        <div class="metric-foot">Based on latest status of each website</div>
+                    </div>
+                </section>
+
+                <section class="content-grid">
+                    <div class="panel">
+                        <div class="panel-head">
+                            <div><div class="panel-title">Response time</div><div class="panel-sub">Recent monitoring checks · milliseconds</div></div>
+                            <span class="tag">LATEST 30 CHECKS</span>
+                        </div>
+                        <div class="chart-wrap"><canvas id="responseChart"></canvas></div>
+                    </div>
+                    <div class="panel">
+                        <div class="panel-head">
+                            <div><div class="panel-title">Current website status</div><div class="panel-sub">Latest result for each website</div></div>
+                        </div>
+                        <div class="status-layout">
+                            <div class="donut-wrap"><canvas id="statusChart"></canvas></div>
+                            <div class="legend">
+                                <div class="legend-item"><span class="legend-name"><i class="legend-dot" style="background:#36d399"></i>Online</span><strong>{online}</strong></div>
+                                <div class="legend-item"><span class="legend-name"><i class="legend-dot" style="background:#fb7185"></i>Offline</span><strong>{offline}</strong></div>
+                                <div class="legend-item"><span class="legend-name">Avg. response</span><strong>{average_response} ms</strong></div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <section class="content-grid">
+                    <div class="panel table-panel">
+                        <div class="panel-head">
+                            <div><div class="panel-title">Monitored websites</div><div class="panel-sub">Latest health check for every registered website</div></div>
+                            <span class="tag">{checked} TRACKED</span>
+                        </div>
+                        <table>
+                            <thead><tr><th>Website</th><th>Status</th><th>Response time</th><th>Last checked</th></tr></thead>
+                            <tbody>{rows}</tbody>
+                        </table>
+                    </div>
+                    <div class="panel">
+                        <div class="panel-head">
+                            <div><div class="panel-title">Recent monitoring activity</div><div class="panel-sub">Latest recorded checks</div></div>
+                        </div>
+                        <div class="events">{event_rows}</div>
+                    </div>
+                </section>
+                <div class="footer-note">PulseWatch · Automated Cloud Deployment and Monitoring System · Automatic checks every 60 seconds</div>
+            </main>
         </div>
 
-        <h2>Website Monitoring Status</h2>
+        <script>
+            const chartLabels = {chart_labels_json};
+            const responseValues = {response_values_json};
 
-        <table>
-            <tr>
-                <th>Website</th>
-                <th>Status</th>
-                <th>Response Time</th>
-            </tr>
-            {rows}
-        </table>
+            Chart.defaults.color = '#91a1b9';
+            Chart.defaults.font.family = 'Inter, system-ui, sans-serif';
 
-        <div class="navigation">
-            <a href="/monitor">Add Website</a>
-            <a href="/history">Monitoring History</a>
-            <a href="/">Home</a>
-        </div>
+            new Chart(document.getElementById('responseChart'), {{
+                type: 'line',
+                data: {{
+                    labels: chartLabels,
+                    datasets: [{{
+                        label: 'Response time (ms)',
+                        data: responseValues,
+                        borderColor: '#69a7ff',
+                        backgroundColor: 'rgba(105,167,255,.13)',
+                        fill: true,
+                        tension: .35,
+                        borderWidth: 2,
+                        pointRadius: 2,
+                        pointHoverRadius: 5
+                    }}]
+                }},
+                options: {{
+                    responsive: true, maintainAspectRatio: false,
+                    plugins: {{ legend: {{ display: false }} }},
+                    scales: {{
+                        x: {{ grid: {{ display: false }}, ticks: {{ maxTicksLimit: 7 }} }},
+                        y: {{ beginAtZero: true, grid: {{ color: 'rgba(145,161,185,.10)' }} }}
+                    }}
+                }}
+            }});
+
+            new Chart(document.getElementById('statusChart'), {{
+                type: 'doughnut',
+                data: {{
+                    labels: ['Online', 'Offline'],
+                    datasets: [{{
+                        data: [{online}, {offline}],
+                        backgroundColor: ['#36d399', '#fb7185'],
+                        borderColor: '#142139',
+                        borderWidth: 5,
+                        hoverOffset: 5
+                    }}]
+                }},
+                options: {{
+                    responsive: true, maintainAspectRatio: false, cutout: '72%',
+                    plugins: {{ legend: {{ display: false }} }}
+                }}
+            }});
+        </script>
     </body>
     </html>
     """
 
-
 @app.route("/test-recovery-email", methods=["GET", "POST"])
 def test_recovery_email():
+    # This test route is protected by EMAIL_TEST_TOKEN.
     expected_token = os.getenv("EMAIL_TEST_TOKEN", "")
 
     if not expected_token:
@@ -501,6 +766,8 @@ def test_recovery_email():
     </body>
     </html>
     """
+
+
 
 
 init_db()
