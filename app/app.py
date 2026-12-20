@@ -39,6 +39,16 @@ def init_db():
         )
     """)
 
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS alerts (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            url TEXT NOT NULL,
+            alert_type TEXT NOT NULL,
+            message TEXT NOT NULL,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
+
     conn.commit()
     conn.close()
 
@@ -184,6 +194,15 @@ def check_website(url):
 
     if status == "Offline":
         if previous is None or previous[0] != "Offline":
+            alert_message = f"Website became unavailable: {url}"
+            alert_conn = get_db()
+            alert_conn.execute(
+                "INSERT INTO alerts (url, alert_type, message) VALUES (?, ?, ?)",
+                (url, "DOWN", alert_message)
+            )
+            alert_conn.commit()
+            alert_conn.close()
+
             send_email(
                 "Website DOWN Alert",
                 f"Your monitored website is offline:\n\n{url}"
@@ -191,6 +210,15 @@ def check_website(url):
 
     elif status == "Online":
         if previous is not None and previous[0] == "Offline":
+            alert_message = f"Website recovered and is responding: {url}"
+            alert_conn = get_db()
+            alert_conn.execute(
+                "INSERT INTO alerts (url, alert_type, message) VALUES (?, ?, ?)",
+                (url, "RECOVERED", alert_message)
+            )
+            alert_conn.commit()
+            alert_conn.close()
+
             send_email(
                 "Website RECOVERED",
                 f"Your monitored website is back online:\n\n{url}"
@@ -325,6 +353,153 @@ def history():
     </table>
     <br>
     <a href="/dashboard">Back to Dashboard</a>
+    """
+
+
+
+@app.route("/alerts")
+def alerts():
+    from html import escape
+
+    conn = get_db()
+    records = conn.execute("""
+        SELECT url, alert_type, message, created_at
+        FROM alerts
+        ORDER BY id DESC
+        LIMIT 200
+    """).fetchall()
+    total_alerts = conn.execute(
+        "SELECT COUNT(*) FROM alerts"
+    ).fetchone()[0]
+    down_count = conn.execute(
+        "SELECT COUNT(*) FROM alerts WHERE alert_type = 'DOWN'"
+    ).fetchone()[0]
+    recovered_count = conn.execute(
+        "SELECT COUNT(*) FROM alerts WHERE alert_type = 'RECOVERED'"
+    ).fetchone()[0]
+    conn.close()
+
+    rows = ""
+    for url, alert_type, message, created_at in records:
+        safe_url = escape(str(url))
+        safe_message = escape(str(message))
+        safe_time = escape(str(created_at or ""))
+        css_class = "down" if alert_type == "DOWN" else "recovered"
+        label = "WEBSITE DOWN" if alert_type == "DOWN" else "RECOVERED"
+        rows += f"""
+        <tr>
+            <td><span class="pill {css_class}">{label}</span></td>
+            <td class="url">{safe_url}</td>
+            <td>{safe_message}</td>
+            <td class="time">{safe_time}</td>
+        </tr>
+        """
+
+    if not rows:
+        rows = """
+        <tr><td colspan="4" class="empty">
+            No alerts recorded yet. Alerts appear here when a website changes
+            from Online to Offline or from Offline to Online.
+        </td></tr>
+        """
+
+    return f"""
+    <!DOCTYPE html>
+    <html lang="en">
+    <head>
+      <meta charset="UTF-8">
+      <meta name="viewport" content="width=device-width, initial-scale=1.0">
+      <title>NEXUS | Alert History</title>
+      <style>
+        * {{ box-sizing: border-box; }}
+        body {{ margin: 0; background: #080d19; color: #eef4ff;
+                font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif; }}
+        .wrap {{ max-width: 1180px; margin: 0 auto; padding: 34px 22px 50px; }}
+        .top {{ display:flex; justify-content:space-between; align-items:center;
+                gap:16px; flex-wrap:wrap; margin-bottom:26px; }}
+        .eyebrow {{ color:#8b9cff; font-size:10px; letter-spacing:1.8px;
+                    font-weight:800; text-transform:uppercase; }}
+        h1 {{ margin:8px 0 5px; font-size:30px; }}
+        .sub {{ color:#91a1b9; font-size:13px; }}
+        .actions {{ display:flex; gap:9px; flex-wrap:wrap; }}
+        a {{ text-decoration:none; }}
+        .btn {{ display:inline-block; padding:11px 15px; border-radius:9px;
+                color:#eef4ff; background:#17243b; border:1px solid #2a3a54;
+                font-size:12px; font-weight:700; }}
+        .btn.primary {{ color:#071323; border:0;
+                        background:linear-gradient(135deg,#9aa8ff,#61e1cc); }}
+        .stats {{ display:grid; grid-template-columns:repeat(3,minmax(0,1fr));
+                  gap:14px; margin-bottom:18px; }}
+        .stat, .panel {{ background:linear-gradient(145deg,#142139,#101a2d);
+                         border:1px solid #2a3a54; border-radius:14px; }}
+        .stat {{ padding:19px; }}
+        .stat-label {{ color:#91a1b9; font-size:12px; }}
+        .stat-value {{ font-size:28px; font-weight:800; margin-top:9px; }}
+        .panel {{ overflow:hidden; }}
+        .panel-head {{ padding:20px; border-bottom:1px solid #223149; }}
+        .panel-title {{ font-size:14px; font-weight:750; }}
+        .panel-sub {{ color:#91a1b9; font-size:11px; margin-top:5px; }}
+        .table-wrap {{ overflow-x:auto; }}
+        table {{ width:100%; border-collapse:collapse; min-width:720px; }}
+        th {{ text-align:left; color:#7f91aa; background:#111d30;
+              font-size:10px; letter-spacing:1px; text-transform:uppercase;
+              padding:14px 17px; }}
+        td {{ padding:15px 17px; border-top:1px solid #223149;
+              font-size:12px; vertical-align:top; }}
+        .pill {{ display:inline-block; border-radius:20px; padding:6px 9px;
+                 font-size:9px; font-weight:850; white-space:nowrap; }}
+        .down {{ color:#ff718b; background:#402331; }}
+        .recovered {{ color:#39d6a3; background:#123a36; }}
+        .url {{ overflow-wrap:anywhere; font-weight:650; }}
+        .time {{ color:#91a1b9; white-space:nowrap; }}
+        .empty {{ color:#91a1b9; text-align:center; padding:34px; line-height:1.6; }}
+        .note {{ color:#71829b; font-size:11px; line-height:1.6; margin-top:15px; }}
+        @media(max-width:650px) {{
+          .stats {{ grid-template-columns:1fr; }}
+          .wrap {{ padding:24px 13px; }}
+          h1 {{ font-size:25px; }}
+        }}
+      </style>
+    </head>
+    <body>
+      <main class="wrap">
+        <header class="top">
+          <div>
+            <div class="eyebrow">OBSERVABILITY / EVENTS</div>
+            <h1>Alert history</h1>
+            <div class="sub">A record of website outages and recoveries detected by monitoring.</div>
+          </div>
+          <div class="actions">
+            <a class="btn" href="/dashboard">← Dashboard</a>
+            <a class="btn primary" href="/monitor">＋ Add website</a>
+          </div>
+        </header>
+
+        <section class="stats">
+          <div class="stat"><div class="stat-label">Total alerts</div>
+            <div class="stat-value">{total_alerts}</div></div>
+          <div class="stat"><div class="stat-label">Website down events</div>
+            <div class="stat-value" style="color:#ff718b">{down_count}</div></div>
+          <div class="stat"><div class="stat-label">Recovery events</div>
+            <div class="stat-value" style="color:#39d6a3">{recovered_count}</div></div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head">
+            <div class="panel-title">Recent alerts</div>
+            <div class="panel-sub">Showing up to the latest 200 status-transition alerts.</div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Event</th><th>Website</th><th>Details</th><th>Date and time</th></tr></thead>
+              <tbody>{rows}</tbody>
+            </table>
+          </div>
+        </section>
+        <p class="note">An alert is recorded when a monitored website changes status. Routine checks that remain Online or remain Offline are not added to this list. Existing monitoring history is preserved.</p>
+      </main>
+    </body>
+    </html>
     """
 
 
@@ -646,6 +821,7 @@ def dashboard():
                     <a class="active" href="/dashboard"><span class="nav-icon">▦</span><span class="nav-text">Overview</span></a>
                     <a href="/monitor"><span class="nav-icon">＋</span><span class="nav-text">Add website</span></a>
                     <a href="/history"><span class="nav-icon">◷</span><span class="nav-text">Monitoring history</span></a>
+                    <a href="/alerts"><span class="nav-icon">⚑</span><span class="nav-text">Alert history</span></a>
                     <a href="/"><span class="nav-icon">⌂</span><span class="nav-text">Home</span></a>
                 </nav>
                 <div class="sidebar-note"><strong>Monitoring is active</strong>Websites are checked automatically every 60 seconds.</div>
