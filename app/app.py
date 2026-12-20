@@ -761,6 +761,12 @@ def dashboard():
                 }}
             }});
         </script>
+        <script>
+            // Refresh the dashboard so cards, charts, and tables stay current.
+            setInterval(function () {{
+                window.location.reload();
+            }}, 30000);
+        </script>
     </body>
     </html>
     """
