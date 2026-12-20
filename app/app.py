@@ -4,6 +4,7 @@ import requests
 import sqlite3
 import time
 import os
+import secrets
 import smtplib
 from email.message import EmailMessage
 from apscheduler.schedulers.background import BackgroundScheduler
@@ -462,6 +463,49 @@ def dashboard():
     </body>
     </html>
     """
+
+
+@app.route("/test-recovery-email", methods=["GET", "POST"])
+def test_recovery_email():
+    # This test route is protected by EMAIL_TEST_TOKEN.
+    expected_token = os.getenv("EMAIL_TEST_TOKEN", "")
+
+    if not expected_token:
+        return "Email test is not enabled. Configure EMAIL_TEST_TOKEN first.", 503
+
+    if request.method == "POST":
+        supplied_token = request.form.get("token", "")
+
+        if not secrets.compare_digest(supplied_token, expected_token):
+            return "Invalid test token.", 403
+
+        sent = send_email(
+            "Website RECOVERED - Test",
+            "This is a test recovery notification. "
+            "It confirms that the email delivery function can send a recovery-style message."
+        )
+
+        if sent:
+            return "Test recovery email request accepted. Check your inbox."
+        return "Email sending failed. Check the Render service logs.", 502
+
+    return """
+    <!DOCTYPE html>
+    <html>
+    <head><title>Test Recovery Email</title></head>
+    <body>
+        <h1>Test Recovery Email</h1>
+        <p>Enter the EMAIL_TEST_TOKEN configured in your Render environment.</p>
+        <form method="POST">
+            <input type="password" name="token" placeholder="Test token" required>
+            <button type="submit">Send test recovery email</button>
+        </form>
+        <p><a href="/dashboard">Back to Dashboard</a></p>
+    </body>
+    </html>
+    """
+
+
 
 
 init_db()
